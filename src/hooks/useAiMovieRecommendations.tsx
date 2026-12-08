@@ -87,10 +87,8 @@ export const useAiMovieRecommendations = (
       return null;
     }
 
-    // Append the formatting instruction
-    const instruction = `You must recommend ${moviesRequestCount} real, existing movies that match the following keywords or sentence: "${cleanedInput}". Even for vague descriptions, recommend actual popular movies from that genre or theme. Return them as a Javascript array in the format ["Title1", "Title2", "Title3"]. No further explanations. Without backslashes.`;
-
-    return instruction;
+    // The server wraps the search text in the instruction for the model.
+    return cleanedInput;
   };
 
   const searchMoviesFromAiReply = async (aiMoviesReply: string[]) => {
@@ -133,23 +131,19 @@ export const useAiMovieRecommendations = (
         return;
       }
 
-      // extend the user input with specific instructions to get movie results only in the correct format
-      const response = await axios.post("/api/recommend", {
-        prompt: processedPrompt,
-      });
-      const reply = response.data.reply;
-
-      // Parse reply as JSON array
-      let movieTitles: string[] = [];
-      try {
-        movieTitles = JSON.parse(reply);
-      } catch {
+      // GET, so identical searches can be answered from the CDN cache
+      const response = await axios.get<{ titles?: unknown }>(
+        "/api/recommend",
+        { params: { q: processedPrompt.toLowerCase(), n: moviesRequestCount } }
+      );
+      const titles = response.data.titles;
+      if (!Array.isArray(titles) || titles.length === 0) {
         setError(errorsT.aiParseError);
         setMovies([]);
         return;
       }
 
-      await searchMoviesFromAiReply(movieTitles);
+      await searchMoviesFromAiReply(titles.map(String));
     } catch {
       setError(errorsT.fetchError);
     } finally {

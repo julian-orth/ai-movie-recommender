@@ -1,7 +1,8 @@
 // server/index.js
+// Local development server: serves the same handlers as the Vercel
+// functions in /api, so `npm run dev` behaves like production.
 import express from "express";
 import cors from "cors";
-import fetch from "node-fetch";
 import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -9,62 +10,24 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Load .env from parent directory
+// Load .env from the project root before the handlers read process.env
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
 
-// Check API key at startup
-const apiKey =
-  process.env.OPENROUTER_API_KEY || process.env.VITE_OPENROUTER_API_KEY;
+const { default: recommendHandler } = await import("../api/recommend.js");
+const { default: tmdbHandler } = await import("../api/tmdb.js");
 
 const app = express();
 app.use(cors());
-app.use(express.json());
 
-app.post("/api/recommend", async (req, res) => {
-  const userPrompt = req.body.prompt;
-
-  if (!apiKey) {
-    console.error("OpenRouter API key not found in environment variables");
-    return res.status(500).json({
-      error: "API key configuration error",
-    });
-  }
-
-  const response = await fetch(
-    "https://openrouter.ai/api/v1/chat/completions",
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "mistralai/devstral-2512:free",
-        messages: [{ role: "user", content: userPrompt }],
-        max_tokens: 300,
-        temperature: 0.7,
-      }),
-    }
-  );
-
-  const data = await response.json();
-
-  // Check for errors in the response
-  if (data.error) {
-    console.error("OpenRouter API error:", data.error);
-    return res.status(data.error.code || 500).json({
-      error: data.error.message || "AI service error",
-    });
-  }
-
-  console.log(data);
-  res.json({
-    reply: data.choices?.[0]?.message?.content || "Received no response.",
-  });
-});
+app.get("/api/recommend", recommendHandler);
+app.get("/api/tmdb", tmdbHandler);
 
 const PORT = 4000;
 app.listen(PORT, () => {
+  const has = (...keys) => keys.some((k) => process.env[k]);
   console.log(`Server running on port ${PORT}`);
-  console.log(`OpenRouter API key ${apiKey ? "found" : "NOT FOUND"}`);
+  console.log(
+    `OpenRouter key ${has("OPENROUTER_API_KEY", "VITE_OPENROUTER_API_KEY") ? "found" : "NOT FOUND"}, ` +
+      `TMDB token ${has("TMDB_API_KEY", "VITE_TMDB_API_KEY") ? "found" : "NOT FOUND"}`
+  );
 });

@@ -1,76 +1,39 @@
-// Vercel Serverless Function
+// Vercel Serverless Function: GET /api/recommend?q=<search text>&n=<count>
+// Returns { titles: string[] }.
+import {
+  RecommendError,
+  clampCount,
+  normalizeQuery,
+  recommend,
+} from "./_lib/recommend-core.js";
+
+// The same search returns the same kind of list for a day. Letting Vercel's
+// CDN answer repeats (the homepage picks, the quick-search tags) keeps the
+// free OpenRouter quota for new searches.
+const CACHE_HIT = "public, max-age=0, s-maxage=86400, stale-while-revalidate=604800";
+
 export default async function handler(req, res) {
-  // Only allow POST requests
-  if (req.method !== "POST") {
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  // Enable CORS
-  res.setHeader("Access-Control-Allow-Credentials", true);
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader(
-    "Access-Control-Allow-Methods",
-    "GET,OPTIONS,PATCH,DELETE,POST,PUT"
-  );
-  res.setHeader(
-    "Access-Control-Allow-Headers",
-    "X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version"
-  );
-
-  // Handle preflight request
-  if (req.method === "OPTIONS") {
-    return res.status(200).end();
-  }
-
-  const userPrompt = req.body.prompt;
-
-  // Get API key from environment
-  const apiKey =
-    process.env.OPENROUTER_API_KEY || process.env.VITE_OPENROUTER_API_KEY;
-
-  if (!apiKey) {
-    console.error("OpenRouter API key not found in environment variables");
-    return res.status(500).json({
-      error: "API key configuration error",
-    });
+  const query = normalizeQuery(req.query?.q);
+  if (!query) {
+    return res.status(400).json({ error: "Missing search text" });
   }
 
   try {
-    const response = await fetch(
-      "https://openrouter.ai/api/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "mistralai/devstral-2512:free",
-          messages: [{ role: "user", content: userPrompt }],
-          max_tokens: 300,
-          temperature: 0.7,
-        }),
-      }
-    );
-
-    const data = await response.json();
-
-    // Check for errors in the response
-    if (data.error) {
-      console.error("OpenRouter API error:", data.error);
-      return res.status(data.error.code || 500).json({
-        error: data.error.message || "AI service error",
-      });
-    }
-
-    console.log(data);
-    return res.json({
-      reply: data.choices?.[0]?.message?.content || "Received no response.",
+    const { titles, model } = await recommend(query, clampCount(req.query?.n), {
+      apiKey: process.env.OPENROUTER_API_KEY || process.env.VITE_OPENROUTER_API_KEY,
     });
+    console.log(`AI reply from ${model}`);
+    res.setHeader("Cache-Control", CACHE_HIT);
+    return res.status(200).json({ titles });
   } catch (error) {
-    console.error("Error calling OpenRouter API:", error);
-    return res.status(500).json({
-      error: "Failed to get AI recommendation",
-    });
+    const status = error instanceof RecommendError ? error.status : 500;
+    console.error("Recommendation failed:", error.message);
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(status).json({ error: error.message });
   }
 }
