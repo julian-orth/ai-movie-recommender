@@ -1,16 +1,20 @@
 import axios from "axios";
-import { env } from "../config/env";
 
-// Create an Axios instance with default config
+// TMDB is reached through our own /api/tmdb function, which adds the access
+// token on the server; the browser never sees it.
 const apiClient = axios.create({
-  baseURL: env.TMDB_API_BASE_URL,
+  baseURL: "/api/tmdb",
   timeout: 10000,
   headers: {
-    "Content-Type": "application/json",
     accept: "application/json",
-    Authorization: `Bearer ${env.TMDB_API_KEY}`,
   },
 });
+
+/** "/search/movie?query=x" -> { path: "/search/movie", query: "x" } */
+export function toProxyParams(url: string): Record<string, string> {
+  const [path, query = ""] = url.split("?");
+  return { path, ...Object.fromEntries(new URLSearchParams(query)) };
+}
 
 // Generic helper for API calls
 export async function apiRequest<T>(
@@ -22,7 +26,8 @@ export async function apiRequest<T>(
   try {
     const response = await apiClient.request<T>({
       method,
-      url,
+      url: "",
+      params: toProxyParams(url),
       data,
       ...config,
     });

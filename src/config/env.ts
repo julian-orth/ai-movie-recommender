@@ -1,20 +1,15 @@
-// Environment configuration helper
-// Supports both VITE_ prefixed (local dev) and non-prefixed (Vercel) variables
-
-const getEnvVar = (key: string): string => {
-  // Try with VITE_ prefix first (local development)
-  const viteKey = `VITE_${key}`;
-  return import.meta.env[viteKey] || import.meta.env[key] || "";
-};
-
+// Public client configuration (Firebase web config is public by design).
+//
+// Each variable is read with a static `import.meta.env.VITE_X` access. A
+// dynamic lookup such as `import.meta.env[key]` makes Vite inline the whole
+// env object, which would put every VITE_ variable, secrets included, into
+// the browser bundle. Secrets (OpenRouter, TMDB) are read only by /api.
 export const env = {
-  TMDB_API_BASE_URL: getEnvVar("TMDB_API_BASE_URL"),
-  TMDB_API_KEY: getEnvVar("TMDB_API_KEY"),
-  FIREBASE_API_KEY: getEnvVar("FIREBASE_API_KEY"),
-  FIREBASE_AUTH_DOMAIN: getEnvVar("FIREBASE_AUTH_DOMAIN"),
-  FIREBASE_PROJECT_ID: getEnvVar("FIREBASE_PROJECT_ID"),
-  FIREBASE_STORAGE_BUCKET: getEnvVar("FIREBASE_STORAGE_BUCKET"),
-  FIREBASE_MESSAGING_SENDER_ID: getEnvVar("FIREBASE_MESSAGING_SENDER_ID"),
-  FIREBASE_APP_ID: getEnvVar("FIREBASE_APP_ID"),
-  OPENROUTER_API_KEY: getEnvVar("OPENROUTER_API_KEY"),
+  FIREBASE_API_KEY: import.meta.env.VITE_FIREBASE_API_KEY ?? "",
+  FIREBASE_AUTH_DOMAIN: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? "",
+  FIREBASE_PROJECT_ID: import.meta.env.VITE_FIREBASE_PROJECT_ID ?? "",
+  FIREBASE_STORAGE_BUCKET: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ?? "",
+  FIREBASE_MESSAGING_SENDER_ID:
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID ?? "",
+  FIREBASE_APP_ID: import.meta.env.VITE_FIREBASE_APP_ID ?? "",
 };
